@@ -1,0 +1,8 @@
+numpy>=1.26,<3
+pandas>=2.2,<4
+scipy>=1.12,<2
+requests>=2.32,<3
+nba_api>=1.10,<2
+tzdata
+
+streamlit>=1.68,<2
