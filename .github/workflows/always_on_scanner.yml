@@ -1,0 +1,95 @@
+name: Always-on game research
+
+on:
+  schedule:
+    - cron: '0 15,21,23 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: omni-scanner-runtime
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 14
+    env:
+      ODDS_MIN_REMAINING: ${{ vars.ODDS_MIN_REMAINING || '100' }}
+      ODDS_CREDITS_PER_RUN: ${{ vars.ODDS_CREDITS_PER_RUN || '9' }}
+    steps:
+      - name: Confirm this repository is private
+        shell: bash
+        env:
+          REPO_VISIBILITY: ${{ github.event.repository.visibility }}
+        run: |
+          if [[ "$REPO_VISIBILITY" != "private" ]]; then
+            echo "Set this repository to Private before running the scanner."
+            exit 1
+          fi
+
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 1
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Prepare scanner state branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          SCANNER_DATA_DIR="$RUNNER_TEMP/omni-state"
+          mkdir -p "$SCANNER_DATA_DIR"
+          REPO_URL="https://x-access-token:${{ github.token }}@https://github.com{{ github.repository }}.git"
+          if git ls-remote --exit-code --heads origin scanner-data >/dev/null 2>&1; then
+            git clone --depth 1 --branch scanner-data "$REPO_URL" "$RUNNER_TEMP/omni-publish"
+            for f in latest_picks.json model_memory.json syndicate_ledger.csv line_history.json alert_state.json; do
+              if [[ -f "$RUNNER_TEMP/omni-publish/$f" ]]; then
+                cp "$RUNNER_TEMP/omni-publish/$f" "$SCANNER_DATA_DIR/$f"
+              fi
+            done
+          else
+            git init "$RUNNER_TEMP/omni-publish"
+            git -C "$RUNNER_TEMP/omni-publish" remote add origin "$REPO_URL"
+            git -C "$RUNNER_TEMP/omni-publish" checkout --orphan scanner-data
+          fi
+          echo "SCANNER_DATA_DIR=$SCANNER_DATA_DIR" >> "$GITHUB_ENV"
+
+      - name: Check games and send eligible alerts
+        env:
+          ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          UNDERDOG_FEED_URL: ${{ secrets.UNDERDOG_FEED_URL }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python background_worker.py --output "$SCANNER_DATA_DIR" --send-alerts
+
+      - name: Publish the latest checked card
+        shell: bash
+        run: |
+          set -euo pipefail
+          p="$RUNNER_TEMP/omni-publish"
+          test -s "$SCANNER_DATA_DIR/latest_picks.json"
+          for f in latest_picks.json model_memory.json syndicate_ledger.csv line_history.json alert_state.json; do
+            if [[ -f "$SCANNER_DATA_DIR/$f" && ! -L "$SCANNER_DATA_DIR/$f" ]]; then
+              cp "$SCANNER_DATA_DIR/$f" "$p/$f"
+              git -C "$p" add -f -- "$f"
+            fi
+          done
+          if git -C "$p" diff --cached --quiet; then exit 0; fi
+          git -C "$p" -c user.name='omni-scanner[bot]' -c user.email='omni-scanner[bot]@https://github.com' commit -m "Refresh checked game card"
+          git -C "$p" push origin HEAD:refs/heads/scanner-data
