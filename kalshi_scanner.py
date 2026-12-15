@@ -71,8 +71,8 @@ def live(models, quantity, floor, max_pages=2, request=get_json):
             print("[WARN] Kalshi market skipped:",type(exc).__name__)
     return found
 
-SERIES={"KXNBAGAME":"basketball_nba","KXNHLGAME":"icehockey_nhl","KXNFLGAME":"americanfootball_nfl","KXEPLGAME":"soccer_epl",
-        "KXATPMATCH":"tennis_atp","KXUFCFIGHT":"mma_mixed_martial_arts"}
+SERIES={"KXNBAGAME":"basketball_nba","KXNHLGAME":"icehockey_nhl","KXNFLGAME":"americanfootball_nfl","KXEPLGAME":"soccer_epl","KXMLSGAME":"soccer_usa_mls",
+        "KXATPMATCH":"tennis_atp","KXWTAMATCH":"tennis_wta","KXMLBGAME":"baseball_mlb","KXUFCFIGHT":"mma_mixed_martial_arts"}
 
 def discover(now,request=get_json):
     from concurrent.futures import ThreadPoolExecutor

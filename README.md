@@ -1,88 +1,72 @@
-# Omni DFS Prediction Syndicate
+# Omni Game Day
 
-A **read-only research prototype** for Kalshi, Polymarket, PrizePicks and Underdog. It generates modeled projections, price and liquidity checks, draft alert payloads, a recommendation ledger, and Markdown/HTML reports. It **never** submits orders, places wagers, moves money or auto-publishes a report. Nothing in the demo is a current opportunity.
+A read-only, phone-first sports research dashboard for the `Betsformeee/omni-quant-app` repo. It does not place bets, handle money, publish a site or estimate actual account returns. The optional scheduled worker can send alerts only to a configured private Discord webhook.
 
-## Install and run
-
-Python 3.11–3.13, preferably 3.12. In an extracted folder:
-
-```sh
-python -m venv .venv
-# macOS/Linux: source .venv/bin/activate
-# Windows CMD: .venv\Scripts\activate.bat
-python -m pip install -r requirements.txt
-python run_syndicate.py
-python -m unittest discover -s tests -v
-```
-
-Double-click **RUN_DAILY.bat** on Windows or **RUN_DAILY.command** on macOS to repeat the demo. On Mac, if needed, run `chmod +x *.command` once. The launchers use project-local Python when present and fall back to the system interpreter. The default run prints `demo/CHATGPT_DAILY_PAYLOAD.txt` and writes two dated reports plus `demo/syndicate_ledger.csv`. Live output is separate. To get a fresh run without altering included sample output, use `python run_syndicate.py --output my_run`.
-
-## Live data and review
-
-Start with `python health_check.py --live`. Then copy the relevant templates from `examples/` into the project root. Fill them with independently reviewed data:
-
-- **market_models.csv**: one row per exchange contract. Use the Kalshi ticker or the Polymarket condition ID. Supply a fair YES probability grounded in your model or correctly matched no-vig prices. Supply verified fee parameters for that exact market and size; missing fees block an after-fee edge and cross-venue flag. `event_key` and `rules_key` are your own shared IDs, entered only after verifying event, cutoff, resolution source and void/settlement rules independently. Pair one YES on one exchange with one NO on the other at **the same share count**. Even matched spreads are not risk-free: both legs can move, partially fill or settle differently. Fuzzy matches are review only.
-- **dfs_models.csv**: manual modeled PrizePicks lines or model data joined to fetched projection IDs by exact ID plus `:OVER`/`:UNDER`. Supply `mean` and negative-binomial `shape` estimated for the player/stat; same-game inputs may share a `game` and appropriately related legs a `group`. `player_id` and `game_id` enable supported NBA grading. No model is fabricated for real players. Live recommendations use verified fractional/half-point lines; unsupported push/DNP terms remain pending.
-- **underdog_board.csv**: same schema, using manually exported or otherwise authorized board data. The included fallback slate is deliberately synthetic and appears only in demo mode. Use the same team/game IDs consistently.
-- **payouts.json**: confirm the current operator terms and actual gross multipliers (including returned principal). Map platform to format label, then to `[size, {"hits": gross}]` or `{"size": 5, "gross_by_hits": {"5": 10, "4": 2}, "approved_promo_ids": ["<exact ID>"]}`. Values shown here illustrate schema only. Live promo IDs require opt-in per format; do not reuse a standard table for custom entries. Demon/Goblin/Scorcher variants may be priced with `break_even(multiplier, n)`; the automatic slip builder does **not** assume those variants use standard payout tables. The constants in config are user-supplied reference thresholds, not verified operator terms.
-- **settlements.csv**: reviewed recommendation ID, W/L/P and profit units. Import with `python auto_grader.py --live --date YYYY-MM-DD --settlements settlements.csv` for venue/sport outcomes not supported by automatic grading. Pushes/voids and unsupported props remain ungraded unless explicitly verified. A partial payout below the entry cost is a net loss. Reports are hypothetical performance on recommended entries, not verified customer returns or actual P&L.
-
-Set `ODDS_API_KEY` in the environment only if you want exact-match player prop consensus from The Odds API. For matched rows supply `event_id`, `odds_sport` and `odds_market`. The health check reads the reported quota header when available. No credentials belong in the archive. Windows CMD uses `set "NAME=value"`; Bash uses `export NAME='value'`.
-
-```sh
-python run_syndicate.py --live
-# Opt in only if you're authorized to access this endpoint:
-python run_syndicate.py --live --prizepicks
-python auto_grader.py --live
-```
-
-Missing or blocked feeds do not swap in demo data. Live cross-exchange discovery is guided by the contract CSV. The model isn't calibrated with full live sport histories, and the news/line-lag indicator is a heuristic, not a live news service. The `stealth_account_protector.py` filename is retained from the spec; it rounds **down** for budget discipline and flags platform concentration, not to evade platform limits.
-
-### Alerts and monitor
-
-Create your own private alert destination. Set `DISCORD_WEBHOOK_URL` or both `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`, then explicitly add `--send-alerts`. Never send another person's credentials or publish unreviewed picks. Successful alerts are deduplicated per sink. Launchers take flags on the command line; to enable delivery use:
-
-```sh
-python run_syndicate.py --live --monitor --send-alerts
-```
-
-**START_AUTO_MONITOR** runs in the foreground, checking every 10 minutes only between 4:00 and 10:30 p.m. Eastern (including DST); Ctrl+C stops it. Add `--prizepicks` only for the opt-in endpoint. **GRADE_YESTERDAY** defaults to demo grading, and accepts `--live`. This package does not schedule cloud jobs on its own.
-
-### Model, sizing and execution assumptions
-
-The model samples correlated negative-binomial counts, not independent binary legs. Sharp line urgency and estimated probability are separate. Kalshi uses cent-ceiling fees with per-market supplied rates; Polymarket uses a supplied per-share fee and shows ask-book VWAP at $250/$500/$1,000 when depth suffices. A resting price ceiling is a research estimate, not a guarantee of a fill. If you decide to act, review venue eligibility, current spread/depth, rule text, exact fees, order type and max loss on the exchange yourself. Do not treat matched spreads, middles or promotions as guaranteed returns. Quarter-Kelly is capped at 2.5 units, rounds down, and the shield halves the cap/sizing and raises the edge hurdle at −5 daily units. In this build the ledger tracks recommendations, not an actual account balance.
-
-## Reference endpoints
-
-- [Kalshi API docs](https://docs.kalshi.com/) and [fee information](https://help.kalshi.com/en/articles/19008082-fees)
-- [Polymarket API docs](https://docs.polymarket.com/)
-- [The Odds API v4](https://the-odds-api.com/liveapi/guides/v4/index.html)
-
-This is not an institutional execution or independently validated performance system.
-
-## Live sportsbook consensus and direct exchange comparison
-
-`python run_syndicate.py --live --prizepicks` fetches tonight's pre-game moneylines from The Odds API for NBA, NHL, NFL, EPL, MMA and active ATP tournaments. ATP uses the provider's current tournament-specific keys. Fees, exact fixture/outcome mapping and exchange depth are checked before an immediate modeled edge is reported. Draw-inclusive EPL consensus uses all three prices and requires regulation-compatible settlement. Retirement/no-contest-sensitive contracts are discovered but not automatically given an edge if equivalence is unverified. "Model edge" here describes agreement with bookmaker consensus, not an independent forecast or a guarantee.
-
-For DFS, a board plus a verified payout table is still needed. Supply `event_id` from The Odds API or the two teams and a time so the code can identify the exact event; supply `odds_market` for props not in the supported automatic label map. The matcher requires the same player, exact line, both sides and at least two books. The result scores each matched line and can provide a marginal probability to the simulator. It never infers a payout from the odds. PrizePicks may reject public board access; a verified manual board can then be used via `--dfs-models` without `--prizepicks`. Underdog remains CSV-supplied. The live mode uses a capped batch of prop calls to limit quota consumption.
-
-Kalshi and Polymarket also have a separate, bounded public matching pass that does not need an Odds API key or modeled probability. It compares exact normalized propositions with nearby dates, or matching scheduled moneyline fixtures and outcome identity. Same share count, order-book depth and fee estimates are required before a low combined cost appears. Public matches are review-only unless matching settlement rules and equivalence were independently verified and supplied; matching headings do not prove arbitrage. Discovery is not exhaustive. Direct matching and prop cases have regression coverage.
-
-Keep the Odds API key in the `ODDS_API_KEY` environment variable; no key is bundled.
-
-## Mobile Syndicate Terminal
+## Start
 
 ```sh
 python -m pip install -r requirements.txt
 python -m streamlit run app.py --server.address 127.0.0.1
 ```
 
-Or open **RUN_DASHBOARD.bat** (Windows) or **RUN_DASHBOARD.command** (macOS). No dashboard is publicly hosted. For your phone, use a trusted private network or authenticated private deployment; the default loopback URL does not open from a different device. Only expose the service on a network if you control access to it.
+On Windows or Mac you can use **RUN_DASHBOARD.bat** or **RUN_DASHBOARD.command** after installing dependencies. For a phone on another device, use a private authenticated deployment or a trusted private network. No site is hosted by this ZIP.
 
-Copy `.streamlit/secrets.toml.example` to `.streamlit/secrets.toml` and fill in your key **locally**, or set the environment variable. The app uses Streamlit Secrets first, then the environment, then the config value. The key is passed to the scanner process and is not written to snapshots or this archive.
+Copy `.streamlit/secrets.toml.example` to `.streamlit/secrets.toml` on your machine and fill it in privately. Lookup order is Streamlit Secrets, then the `ODDS_API_KEY` environment variable, then the config value. Don't paste your key into a chat or commit it. The example is the only secrets-related file in the archive.
 
-1. **Exchange:** select bankroll, state context and edge floor, then tap **RUN LIVE MARKET SCAN**. State selection is informational, not location verification. At-price edges use the selected floor. The maker card gives the highest whole-cent resting price below the observed ask where the after-fee edge still reaches +3.5 percentage points. Recheck fees and quotes before acting. The exchange card shows unrounded model sizing in units; the recorded recommendation budget rounds down.
-2. **DFS Slips:** upload a UTF-8 CSV using `examples/dfs_models.csv` or attach a PNG/JPEG and manually confirm lines. With local [Tesseract](https://tesseract-ocr.github.io/), the OCR button extracts text for review; it never enters a line by itself. Load verified operator payouts as JSON and rerun the scan. Missing lines, probabilities or payout schedules are not invented.
-3. **ROI & Ledger:** **Auto-Grade Yesterday** checks supported public settlements and refreshes the model-performance ledger. Unsupported outcomes stay pending. The display doesn't show money won or lost in an actual betting account. If the root already has `syndicate_ledger.csv`, use that folder; otherwise use `live_run/`. Set `SYNDICATE_DATA_DIR` to override.
+Pick **All Sports**, **Tennis (ATP & WTA)**, **NBA**, **NHL**, **NFL**, **MLB**, **Soccer**, or **MMA**. Choose Auto or a 2-, 3-, or 4-leg ticket. Run today’s research. A saved card expires after 15 minutes or at the start of each event. Phone uploads accept CSV or a screenshot for local text extraction and manual confirmation. The uploader only asks the engine to check an exact line and is not a shortcut around either research requirement.
 
-**Preview with demo data** shows synthetic samples separately from live analysis and grading. Live scans can consume API quota. See `VERIFICATION.md` for tested coverage.
+```sh
+python run_syndicate.py --sport "Tennis (ATP & WTA)"
+python run_syndicate.py --sport NBA --parlay-size 3
+python run_syndicate.py --sport NHL --no-player-props
+python -m unittest discover -s tests -v
+```
+
+CLI live mode writes the checked card and machine-readable snapshot to the chosen `--output` folder. The dashboard normally uses `live_run/` unless a root ledger already exists; set `SYNDICATE_DATA_DIR` to choose one directory consistently. `python run_syndicate.py --demo` still runs the old, explicitly synthetic exchange/DFS test; the dashboard and the default live mode never show those entries as picks.
+
+## What counts as evidence
+
+- **All picks:** require two independent checks. ESPN/public evidence must support the selection, and Pinnacle, DraftKings, and FanDuel must each agree using fresh, complete quotes on the same market and line. No key, missing record, late odds, ambiguous matchup or incomplete injury verification produces no pick. Scores out of ten describe strength of the available evidence, not calibrated win probabilities.
+- **Basketball, hockey, football, baseball and soccer:** team schedule data supplies the last five and ten results, recent opponents, how those opponents had been playing before each result, home/away record, rest and recent scoring defense. The ranking is calculated from games in the fetched window, not a claim about a published full-season rank. Matched injuries must come from a fresh team-covered report. Uncertain availability can disqualify the game; known absences are disclosed, not adjusted away automatically.
+- **Tennis:** the Odds API catalog discovers currently listed ATP and WTA tournament keys. ESPN singles histories and tour rankings supply the results and who they played. Surface needs an explicit feed value or a matched title in the small official-surface registry. Both players need positive, recent availability coverage. A missing article is not treated as healthy, and withdrawals, walkovers and retirements are not counted as ordinary completed matches.
+- **MMA:** ESPN's UFC feed supplies completed bout history and earlier opponent results. Both fighters require fresh positive availability coverage. Non-UFC cards, thin histories and unresolved no-contest rules can stay unscored.
+- **Props:** supported exact markets include NBA points/rebounds/assists/threes, NHL shots/goals, NFL yardage/receptions, MLB hits and selected soccer shots. Some sources don't provide a clean corresponding defensive stat; unsupported combinations (including unverified MMA and tennis props) remain blank. To limit API usage, one scan requests player lines for at most three matchups and checks at most three candidates per matchup. Manual CSV can supply an exact event ID or both team names and a timezone-aware start time. Defensive rankings in a prop card refer to observed team scoring defense; the corresponding team allowance is shown separately.
+- **Prices:** compare the three straight sportsbook quotes. For verified NBA/NHL/NFL winners, also check an exchange quote only when the same outcome, pregame timing, depth, estimated fees and compatible available rules are matched. Missing or ambiguous exchange data never gets promoted. Best price is from the sources the scan could check, not the entire market. A parlay card names a common sportsbook but does not invent a combined price or claim it is offered.
+- **Size:** Auto uses two distinct matchups when at least two qualify, since adding legs cannot increase the chance that *all* hit. It ranks eligible same-size combinations using the evidence screen, not a made-up joint probability. Manual 3/4 never adds a weaker leg to fill a ticket. One qualifying game means a straight; zero means skip. Suggested amounts are small fixed research budgets and do not imply a safe wager.
+- **Results:** reported results are for paper recommendations. Where exact verified rules cannot be graded automatically, entries stay pending. Existing recommendations from the legacy version are not included in the new app’s results.
+
+Public feeds can change and may not have every team, lineup, injury, surface or prop. A blank card is an intentional outcome. No bets, alerts or account actions happen from the dashboard.
+
+## Sources
+
+[The Odds API](https://the-odds-api.com/liveapi/guides/v4/) · [ESPN scores and reports](https://www.espn.com/) · [ATP Tour tournament results](https://www.atptour.com/en/scores/results-archive) · [WTA tournament scores](https://www.wtatennis.com/scores)
+
+## 24/7 scheduled worker and phone feed
+
+This revision includes `.github/workflows/always_on_scanner.yml`. Copy the project files into your repository root, including hidden folders. **Use a private GitHub repository** because the saved data branch includes a paper ledger. The workflow refuses to publish in a public repository. It does not place bets or change a sportsbook account.
+
+1. On the default branch, add Actions secrets **ODDS_API_KEY** and optionally **DISCORD_WEBHOOK_URL** (your own Discord channel's webhook). Enable mobile notifications for that Discord channel. Optionally configure **UNDERDOG_FEED_URL** only if you have authorized access to an HTTPS provider endpoint that gives the documented board/ticket shape. The scanner does not scrape a signed-in board or bypass blocking.
+2. Run **Always-on game research → Run workflow** once. A successful run creates or updates a private **scanner-data** branch with only the runtime files. The workflow uses repository Contents write permission for that branch. Do not include the runtime branch's data in the application source. No workflow has been installed on GitHub by the ZIP.
+3. For a private Streamlit deployment, set **SCANNER_GITHUB_REPO** (for example `Betsformeee/omni-quant-app`) and **SCANNER_GITHUB_TOKEN** (a fine-grained, read-only Contents token scoped to that private repo) in its secrets. Use the default repo branch for the app source. Local installs can read `worker_data/latest_picks.json` or the folder configured in **SCANNER_DATA_DIR**. The app renders the saved card without launching another scan; while open, it rechecks saved data roughly every 45 seconds. **Refresh Right Now** does a local check. It does not push to GitHub or send alerts.
+4. Default schedule: minutes 7, 22, 37 and 52 of every UTC hour, plus on demand. [GitHub can delay or drop scheduled jobs and only runs this schedule on the default branch](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule). GitHub Actions minutes and paid odds calls are limited by your plans. Repository variables **ODDS_CREDITS_PER_RUN** (default 9) and **ODDS_MIN_REMAINING** (default 100) bound calls and protect your monthly quota. If your plan is small, set a lower allowance or use manual refresh. The “Auto-Scanning 24/7” label only indicates a recent scheduled file; delayed or stale cards are marked and stale plays are hidden. A fresh fetch may still take time.
+
+```sh
+python -m pip install -r requirements.txt
+python background_worker.py --output worker_data
+python -m streamlit run app.py --server.address 127.0.0.1
+```
+
+`background_worker.py` does not send Discord messages without `--send-alerts` and a valid configured webhook. Alerts are for eligible 9.0+ research grades or a material movement confirmed by two saved, matching snapshots. It checks quote freshness, ignores messages to unsupported hosts, and records what it sent. An interrupted run after delivery but before saving can retry an alert. No model score is a guarantee.
+
+### Player lines and real ticket quotes
+
+Underdog requires a source you are authorized to use. A file upload is not an automatic feed. For a CSV use the headers in `examples/underdog_board.csv`: the **exact line ID**, **Odds API event ID**, **player**, **line**, **side**, **market ID** and timezone-aware **quote_at** are required. On a local worker, set **UNDERDOG_BOARD_PATH** and **UNDERDOG_TICKETS_PATH** to fresh files, or use `--board` and `--tickets`. The optional provider endpoint must return a JSON object containing a **board** array (the same fields) and a **tickets** array (the shape below), and use an allowed Underdog hostname. The workflow does not invent an endpoint or log in. Unsupplied, stale, blocked or unsupported feeds leave Underdog blank.
+
+Each ticket item has `platform: "Underdog"`, `format: "all_win"`, an `id`, `leg_ids` (two to five exact board IDs), a provider-quoted `gross_multiplier` (includes returned stake), and an ISO date/time with offset in `quote_at`. A screenshot can be used to transcribe the board after human review, but never proves a ticket payout. The app recommends a parlay only if the exact ticket and every leg were checked and there is a reasonable modeled price cushion. It never assembles a Kalshi/Polymarket cross-app parlay or invents a combined price. The Shortest ticket is preferred in Auto mode; you can request 3–5 legs only if a verified ticket exists.
+
+### Learning and game context
+
+- The worker checks open Kalshi/Polymarket recommendations against their actual published resolutions and tracks paper results. Underdog tickets and ambiguous/unsupported results remain pending or ungraded without a verified settlement. Paper results are not account profits.
+- The tuner reviews the last 120 days of settled picks, deduplicated per game and grouping. It looks at both earlier results and a held-back later sample before changing anything. At least 30 settled selections and eight held-back results are required. Positive groups receive at most a small confidence increase; negative groups can only tighten the price filter. It cannot waive a missing injury, matchup, line or price check.
+- Pitch, match history and injuries vary by public feed. Tennis surface and recent set counts are shown only when confirmed. Scoring pace is labeled as a scoring average; actual possessions estimates need game-box inputs. A travel note is an observed change of city, not a mileage estimate. A player-usage note requires named absences and enough games on both sides of that split. The NBA 13-point flag needs fresh comparable spreads. The scanner withholds supported picks whenever the required game facts or target-venue price are missing. Coverage is not exhaustive.
+- The daily ladder is a $10 / $20 / $40 illustration, not a target or a loss-chasing plan. The calculator assumes two mutually exclusive outcomes that settle on the same terms and shows either outcome before fees; a losing or unmatched second price is not “locked” profit.

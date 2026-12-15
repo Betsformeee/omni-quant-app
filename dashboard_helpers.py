@@ -160,3 +160,29 @@ def grade_yesterday(root):
                 if "updated" in data:return data
             except ValueError:continue
     raise RuntimeError("The grader did not return a result.")
+
+
+def read_research(root):
+    p=Path(root)/"RESEARCH_SNAPSHOT.json"
+    if not p.is_file():return {}
+    try:
+        obj=json.loads(p.read_text(encoding="utf-8"))
+        return obj if obj.get("schema")==2 and obj.get("mode")=="research" else {}
+    except (OSError,ValueError,AttributeError):return {}
+
+def run_research_dashboard(root,bankroll,edge,key,sport,parlay_size,include_props,rows=()):
+    root=Path(root)
+    args=["--live","--output",root,"--bankroll",bankroll,"--edge-floor",edge,"--sport",sport,"--parlay-size",parlay_size]
+    if not include_props:args.append("--no-player-props")
+    context=tempfile.TemporaryDirectory(prefix="omni-research-board-") if rows else nullcontext(None)
+    with context as d:
+        if rows:
+            for venue,flag,name in (("PrizePicks","--dfs-models","dfs_models.csv"),("Underdog","--underdog","underdog_board.csv")):
+                merged={r["id"]:r for r in load_csv(ROOT/name) if r.get("id")}
+                merged.update({r["id"]:r for r in rows if r["platform"]==venue})
+                p=Path(d)/name;write_board(p,list(merged.values()));args.extend([flag,p])
+        result=call_script("run_syndicate.py",args,key,timeout=340)
+    if result.returncode:raise RuntimeError("The research scan did not finish. No new picks were shown.")
+    saved=read_research(root)
+    if not saved:raise RuntimeError("The scanner did not save a verified research card.")
+    return saved

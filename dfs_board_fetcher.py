@@ -3,7 +3,7 @@ from config import *
 from health_check import get_json
 
 SPORTS=("NBA","NFL","MLB","NHL","TENNIS","CS2","LOL","VALORANT","SOCCER","MMA")
-INPUT_FIELDS=("id","platform","sport","player","stat","line","side","kind","mean","shape","game","group","book_line","book_odds","player_id","game_id","event_id","odds_sport","odds_market","home_team","away_team","commence_time")
+INPUT_FIELDS=("id","platform","sport","player","stat","line","side","kind","mean","shape","game","group","book_line","book_odds","player_id","game_id","event_id","odds_sport","odds_market","home_team","away_team","commence_time","quote_at")
 def fixture():
     rows=[]
     stats={"NBA":("Points","Assists"),"NFL":("Pass Yards","Receiving Yards"),"MLB":("Strikeouts","Hits"),
@@ -44,5 +44,5 @@ def live_prizepicks(request=get_json):
 
 def enrich(rows, modeled):
     by_id={x["id"]:x for x in modeled}
-    allowed=("mean","shape","group","book_line","book_odds","game","player_id","game_id","event_id","odds_sport","odds_market","home_team","away_team","commence_time")
+    allowed=("mean","shape","group","book_line","book_odds","game","player_id","game_id","event_id","odds_sport","odds_market","home_team","away_team","commence_time","quote_at")
     return [{**x,**{k:by_id[x["id"]][k] for k in allowed if x["id"] in by_id and by_id[x["id"]].get(k) not in ("",None)}} for x in rows]

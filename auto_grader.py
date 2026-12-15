@@ -63,6 +63,30 @@ def grade(path,day,settlements=None,live=False,graded_day=None):
                     elif resolved in ("YES","NO"):
                         won=resolved==meta["side"]
                         outcome=("W",units*(1/float(meta["all_in"])-1)) if won else ("L",-units)
+                elif meta.get("type")=="worker_research":
+                    if meta["venue"]=="Kalshi":
+                        resolved=get_contract(meta)
+                        decision=None if resolved is None else "P" if resolved=="VOID" else "W" if resolved==meta["side"] else "L"
+                    else:
+                        from polymarket_scanner import sequence
+                        data,_=get_json(GAMMA+"/markets",condition_ids=meta["contract"],closed="true")
+                        decision=None
+                        for m in data:
+                            if m.get("conditionId","").lower()!=meta["contract"].lower() or m.get("umaResolutionStatus")!="resolved":continue
+                            values=[float(p) for p in sequence(m.get("outcomePrices"))]
+                            tokens=sequence(m.get("clobTokenIds"))
+                            if len(tokens)==len(values)==2 and values.count(1.)==1 and values.count(0.)==1 and meta.get("token") in tokens:
+                                decision="W" if tokens[values.index(1.)]==meta["token"] else "L"
+                    if decision:
+                        net=units*(1/float(meta["all_in"])-1) if decision=="W" else -units if decision=="L" else 0.
+                        outcome=(decision,net)
+                elif meta.get("type")=="research":
+                    from research_grading import result as research_result
+                    settled=research_result(meta,cache)
+                    if settled is not None:
+                        odds=int(meta["price"])
+                        win_factor=odds/100 if odds>0 else 100/abs(odds)
+                        outcome=("W",units*win_factor) if settled else ("L",-units)
                 elif meta.get("type")=="slip":
                     values=[nba_value(p,cache) for p in meta["picks"]]
                     if None not in values and all(v!=float(p["line"]) for v,p in zip(values,meta["picks"])):

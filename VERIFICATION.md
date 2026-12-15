@@ -23,3 +23,18 @@ Tested on December 15, 2026 in the cloud on Python 3.12.16. The five requested p
 - Thirteen automated tests passed. Streamlit AppTest exercised the three tabs, edge and bankroll controls, region changes, modeled maker target prices, API-key precedence, real CSV import, and image OCR with Tesseract. Scan and grading button behavior were tested with mocked responses; the offline scanner generated the bundled sample cards and ledger independently.
 - No new live betting scan or real-money action was needed to test the dashboard. Browser viewport rendering and physical phones were not verified because a Chromium executable was not available on the test runner. Local OCR is optional.
 - No filled-in .streamlit/secrets.toml is included. Use the provided example locally.
+
+## Evidence-gated sports upgrade: December 15, 2026
+
+- Python syntax passed. Streamlit started, its root returned HTTP 200, and its health check returned OK. No hosted deployment or GitHub changes.
+- 23 automated tests passed. They exercise sports selection, automatic and manual sizes, straight/skip behavior, fresh-versus-stale prices, all-three-book agreement, exact props, missing availability and data, live-card schema, exchange comparison, source rendering, CSV, screenshot text, and grader controls.
+- Checked public ESPN sources for real NBA, NHL, NFL, MLB and Premier League team schedules. NBA and NHL sample runs loaded all 30 and 32 teams' histories respectively, matched the sample teams to same-day public availability reports, and correctly withheld sample sides when the form/venue proof was insufficient.
+- Checked public ATP/WTA singles competition and ranking feeds (216 ATP competitions, 555 WTA competitions and 150 tour ranking rows on each tour in the source samples); also checked the public UFC event feed. The official-surface registry is partial and absent or uncertain surface/availability data blocks a tennis pick.
+- Tested real public data separately from supplied test fixtures for three-book prices. Did not reuse the earlier pasted key. The no-key CLI correctly returned “Skip today.” No claim is made that every sport or prop had a live opportunity, all provider mappings are exhaustive, or front-end rendering was checked on a physical phone.
+- This repo package excludes runtime ledgers, existing scan output, test snapshots, filled-in secrets and personal data.
+
+## Scheduled worker and dark-glass dashboard: December 15, 2026
+
+- Python, workflow YAML and workflow shell fragments passed local validation. A temporary private-style Git simulation created the scanner-data branch on the first run and restored its data on the next run; the actual GitHub repo was not accessed or deployed.
+- Streamlit started on localhost and returned HTTP 200. 29 automated tests cover fresh/stale feed gating, local refresh, tabs, CSV and screenshot text, cautious learning, quota refusal, native ticket requirements, price-move detection, message deduplication, and the opposite-side calculator.
+- A real headless no-key trial published a truthful empty card with zero alerts. Discord and priced-ticket tests used mocks, so no message or wager was placed. A paid live scan, actual GitHub timing, physical iPhone display, and authorized live Underdog feed were not verified. Public Polymarket sport tags were checked directly.

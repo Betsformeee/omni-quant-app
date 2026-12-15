@@ -66,7 +66,7 @@ def live(models, quantity, floor, request=get_json):
                 if x: out.append(x)
     return out
 
-SPORT_TAGS={745:"basketball_nba",899:"icehockey_nhl",450:"americanfootball_nfl",306:"soccer_epl",101232:"tennis_atp",279:"mma_mixed_martial_arts"}
+SPORT_TAGS={745:"basketball_nba",899:"icehockey_nhl",450:"americanfootball_nfl",306:"soccer_epl",101232:"tennis_atp",102123:"tennis_wta",100381:"baseball_mlb",100100:"soccer_usa_mls",279:"mma_mixed_martial_arts"}
 
 def discover(now,request=get_json):
     from datetime import timedelta,timezone

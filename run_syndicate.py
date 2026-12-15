@@ -52,40 +52,13 @@ def run(a, now=None, emit=True):
     finally: lock.rmdir()
 
 def run_locked(a,now,day,mode,base,emit):
-    ledger=base/"syndicate_ledger.csv";risk=load(ledger,day,bankroll=a.bankroll,min_edge=a.edge_floor);notes=[]
-    status=health_check.run(a.live,a.prizepicks)
     if a.live:
-        notes.extend(f"{name}: {value}" for name,value in status.items())
-        models=read_models(a.market_models)
-        def safe(label,fn,fallback):
-            try:return fn()
-            except (OSError,KeyError,ValueError,TypeError) as exc:
-                notes.append(f"{label} unavailable: {type(exc).__name__}")
-                return fallback
-        events,odds_notes=load_events(now);notes.extend(odds_notes)
-        k,p,direct,scan_notes=safe("Public exchange scan",lambda:live_exchange.scan(now,events,models,a.quantity,risk.floor),([],[],[],[]))
-        notes.extend(scan_notes)
-        # Explicit reviewed mappings still work for contracts outside bounded discovery.
-        for v,scanner,existing in (("kalshi",kalshi_scanner,k),("polymarket",polymarket_scanner,p)):
-            seen={line.get("discovery_id") for line in existing}
-            extra={key:model for key,model in models[v].items() if key not in seen}
-            if extra:existing.extend(safe(v+" explicitly mapped contracts",lambda:scanner.live(extra,a.quantity,risk.floor),[]))
-        manual=dfs.load_csv(a.dfs_models)
-        rows=[{**x,"platform":"Underdog"} for x in dfs.load_csv(a.underdog)]
-        manual_pp={x["id"]:x for x in manual if x.get("platform")=="PrizePicks"}
-        if a.prizepicks:
-            feed=safe("PrizePicks",lambda:dfs.enrich(dfs.live_prizepicks(),manual),[])
-            manual_pp.update({x["id"]:x for x in feed})
-        rows+=list(manual_pp.values())
-        rows,prop_hits=safe("DFS sharp prop comparison",lambda:grade_props(rows,events), (rows,0))
-        notes.append(f"Matched {prop_hits} DFS side/line(s) to two or more books.")
-        if not a.underdog.exists():notes.append("Underdog board not supplied.")
-        formats=json.loads(a.payouts.read_text(encoding="utf-8")) if a.payouts and a.payouts.exists() else {}
-        if not formats:notes.append("No verified payout tables supplied; DFS slip grading is disabled for new entries.")
-        if not rows:notes.append("No live DFS lines available. Synthetic fixtures are never mixed into this run.")
-    else:
-        k,p=market_fixture(a.quantity,risk.floor)
-        rows=dfs.fixture();formats=FIXTURE_FORMATS;direct=[]
+        from strict_runner import run_verified
+        return run_verified(a,base,now,emit)
+    ledger=base/"syndicate_ledger.csv";risk=load(ledger,day,bankroll=a.bankroll,min_edge=a.edge_floor);notes=[]
+    health_check.run(False)
+    k,p=market_fixture(a.quantity,risk.floor)
+    rows=dfs.fixture();formats=FIXTURE_FORMATS;direct=[];events=[]
     arb=direct+cross_exchange_arb.candidates([m for m in k if "discovery_id" not in m],[m for m in p if "discovery_id" not in m])
     legs=simulate([score(r) for r in rows],seed=a.seed)
     slips=build(legs,risk,formats,fixture=not a.live)
@@ -150,12 +123,20 @@ def run_locked(a,now,day,mode,base,emit):
     return summary
 
 def parser():
-    p=argparse.ArgumentParser(description="Research only. Default: reproducible offline demonstration.")
-    p.add_argument("--live",action="store_true");p.add_argument("--prizepicks",action="store_true")
+    p=argparse.ArgumentParser(description="Verified sports research. Add --demo for a marked offline fixture.")
+    modes=p.add_mutually_exclusive_group()
+    modes.add_argument("--live",action="store_true",dest="live")
+    modes.add_argument("--demo",action="store_false",dest="live")
+    p.set_defaults(live=True)
+    p.add_argument("--prizepicks",action="store_true",help=argparse.SUPPRESS)
     p.add_argument("--send-alerts",action="store_true");p.add_argument("--monitor",action="store_true")
     p.add_argument("--output",type=Path,default=Path("."));p.add_argument("--market-models",type=Path,default=Path("market_models.csv"))
     p.add_argument("--dfs-models",type=Path,default=Path("dfs_models.csv"));p.add_argument("--underdog",type=Path,default=Path("underdog_board.csv"))
     p.add_argument("--payouts",type=Path,default=Path("payouts.json"));p.add_argument("--quantity",type=int,default=600)
+    from sports_sources import SPORTS
+    p.add_argument("--sport",choices=SPORTS,default="All Sports")
+    p.add_argument("--parlay-size",choices=("auto","2","3","4"),default="auto")
+    p.add_argument("--no-player-props",action="store_false",dest="player_props",default=True)
     p.add_argument("--seed",type=int,default=123)
     p.add_argument("--bankroll",type=float,default=BANKROLL)
     p.add_argument("--edge-floor",type=float,default=MIN_PREDICTION_EDGE)
@@ -163,7 +144,8 @@ def parser():
 
 def main():
     p=parser();a=p.parse_args()
-    if (a.prizepicks or a.send_alerts) and not a.live:p.error("requires --live")
+    if a.send_alerts:p.error("Automatic alert delivery is disabled for the verified research card.")
+    if a.prizepicks and not a.live:p.error("requires --live")
     if a.quantity<1:p.error("quantity must be positive")
     if not 1<=a.bankroll<=1_000_000 or not .015<=a.edge_floor<=.05:p.error("bankroll or base edge out of range")
     if not a.monitor:run(a);return

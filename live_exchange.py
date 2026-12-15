@@ -23,7 +23,7 @@ def kal_meta(x):
             try:day=datetime.strptime(mt.group(1),fmt).date();break
             except ValueError:continue
     yes=m.get("yes_sub_title","")
-    teams=re.search(r"\bwins the (.*?)\s+vs\.?\s+(.*?)\s+(?:Pro Basketball|Pro Hockey|Pro Football|Premier League|Tennis|MMA|UFC|game|match|fight)\b",rules,re.I)
+    teams=re.search(r"\bwins the (.*?)\s+vs\.?\s+(.*?)\s+(?:Pro Basketball|Pro Hockey|Pro Football|Pro Baseball|Premier League|Tennis|MMA|UFC|game|match|fight)\b",rules,re.I)
     if x.get("sports_key") and teams and yes and day and not NON_MONEYLINE.search(x["title"]):
         names=[teams.group(1),teams.group(2)]
         if sum(same(yes,n) for n in names)==1:return names,yes,None,day
@@ -39,17 +39,17 @@ def poly_meta(x):
             found=[n for n in names if re.search(r"\b"+re.escape(n)+r"\b",x["title"],re.I)]
             if len(found)==1 and re.search(r"\bwin\b",x["title"],re.I):return names,found[0],when,None
             return None
-        if not set(v.lower() for v in teams)&{"yes","no","draw","tie"} and x["sports_key"]!="soccer_epl":return teams,teams[0],when,None
+        if not set(v.lower() for v in teams)&{"yes","no","draw","tie"} and x["sports_key"] not in ("soccer_epl","soccer_usa_mls"):return teams,teams[0],when,None
     return None
 
 def safe_moneyline(x,meta,event):
     if not (meta and event):return False
     mk=x["market"]
-    if x["sports_key"] in ("tennis_atp","mma_mixed_martial_arts"):
+    if x["sports_key"] in ("tennis_atp","tennis_wta","mma_mixed_martial_arts"):
         return False  # Retirement, no-contest and draw are not consensus h2h defaults.
     ru=str(mk.get("rules_primary") or mk.get("description") or "").lower()
     if not ru or re.search(r"excluding overtime|regulation only|without overtime|excluding shootouts",ru):return False
-    if x["sports_key"]=="soccer_epl":
+    if x["sports_key"] in ("soccer_epl","soccer_usa_mls"):
         return bool(re.search(r"regular time|regulation|90 minutes",ru))
     return True
 
@@ -104,6 +104,8 @@ def target_quotes(x,model,quantity,floor,request=get_json):
         if model.get("auto"):
             q["books"]=model["auto"]
             q["model_source"]="two-or-more book de-vig consensus"
+            q["model_event_id"]=model.get("model_event_id")
+            q["model_outcome"]=model.get("model_yes_name") if q["side"]=="YES" else model.get("model_no_name")
     return out
 
 def scan(now,events,manual,quantity,floor,request=get_json):
@@ -130,7 +132,10 @@ def scan(now,events,manual,quantity,floor,request=get_json):
                 s=summary(event)
                 if s:
                     match=[name for name in s["fair"] if name!="Draw" and league_same(name,yes,x["sports_key"])]
-                    if len(match)==1:auto={"fair_yes":s["fair"][match[0]],"auto":s["books"]}
+                    if len(match)==1:
+                        no_names=[n for n in s["fair"] if n!=match[0]]
+                        auto={"fair_yes":s["fair"][match[0]],"auto":s["books"],"model_event_id":event["id"],
+                              "model_yes_name":match[0],"model_no_name":no_names[0] if len(no_names)==1 else None}
         if supplied or auto or x["id"] in pair_ids:
             selected.append((x,supplied or auto or {},(0 if (supplied or auto) else 1)))
     selected=sorted(selected,key=lambda task:task[2])[:100]

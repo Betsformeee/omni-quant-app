@@ -61,7 +61,7 @@ def candidate_event(events, names, when, sport=None, day=None):
     out=[]
     for event in events:
         s=event.get("sport_key")
-        if sport and s!=sport and not (sport=="tennis_atp" and str(s).startswith("tennis_atp_")):continue
+        if sport and s!=sport and not (sport in ("tennis_atp","tennis_wta") and str(s).startswith(sport+"_")):continue
         t=instant(event.get("commence_time"))
         if not t:continue
         if when and abs((t-when).total_seconds())>2*3600:continue
