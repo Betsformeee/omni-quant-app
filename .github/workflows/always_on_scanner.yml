@@ -23,13 +23,13 @@ jobs:
       - name: Confirm this repository is private
         shell: bash
         env:
-          REPO_VISIBILITY: ${{ github.event.repository.visibility }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          if [[ "$REPO_VISIBILITY" != "private" ]]; then
-            echo "Set this repository to Private before running the scanner."
+          set -euo pipefail
+          if [[ "$(gh api "repos/$GITHUB_REPOSITORY" --jq .private)" != true ]]; then
+            echo "::error::This workflow only publishes a paper ledger inside a private repository."
             exit 1
           fi
-
       - name: Checkout main
         uses: actions/checkout@v4
         with:
@@ -47,27 +47,29 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
-      - name: Prepare scanner state branch
+      - name: Set the state location
+        shell: bash
+        run: echo "SCANNER_DATA_DIR=$RUNNER_TEMP/omni-runtime" >> "$GITHUB_ENV"
+      - name: Restore private project data
         shell: bash
         run: |
           set -euo pipefail
-          SCANNER_DATA_DIR="$RUNNER_TEMP/omni-state"
+          branch=refs/heads/scanner-data
           mkdir -p "$SCANNER_DATA_DIR"
-          REPO_URL="https://x-access-token:${{ github.token }}@https://github.com{{ github.repository }}.git"
-          if git ls-remote --exit-code --heads origin scanner-data >/dev/null 2>&1; then
-            git clone --depth 1 --branch scanner-data "$REPO_URL" "$RUNNER_TEMP/omni-publish"
+          if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
+            git fetch --no-tags origin "$branch:refs/remotes/origin/scanner-data"
+            git worktree add --detach "$RUNNER_TEMP/omni-publish" refs/remotes/origin/scanner-data
             for f in latest_picks.json model_memory.json syndicate_ledger.csv line_history.json alert_state.json; do
-              if [[ -f "$RUNNER_TEMP/omni-publish/$f" ]]; then
+              if [[ -f "$RUNNER_TEMP/omni-publish/$f" && ! -L "$RUNNER_TEMP/omni-publish/$f" ]]; then
                 cp "$RUNNER_TEMP/omni-publish/$f" "$SCANNER_DATA_DIR/$f"
               fi
             done
           else
-            git init "$RUNNER_TEMP/omni-publish"
-            git -C "$RUNNER_TEMP/omni-publish" remote add origin "$REPO_URL"
-            git -C "$RUNNER_TEMP/omni-publish" checkout --orphan scanner-data
+            status=$?
+            if [[ "$status" != 2 ]]; then exit "$status"; fi
+            git worktree add --detach "$RUNNER_TEMP/omni-publish" HEAD
+            git -C "$RUNNER_TEMP/omni-publish" switch --orphan scanner-data
           fi
-          echo "SCANNER_DATA_DIR=$SCANNER_DATA_DIR" >> "$GITHUB_ENV"
-
       - name: Check games and send eligible alerts
         env:
           ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
@@ -91,5 +93,5 @@ jobs:
             fi
           done
           if git -C "$p" diff --cached --quiet; then exit 0; fi
-          git -C "$p" -c user.name='omni-scanner[bot]' -c user.email='omni-scanner[bot]@https://github.com' commit -m "Refresh checked game card"
+          git -C "$p" -c user.name='omni-scanner[bot]' -c user.email='omni-scanner[bot]@users.noreply.github.com' commit -m "Refresh checked game card"
           git -C "$p" push origin HEAD:refs/heads/scanner-data
